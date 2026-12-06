@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
+from .coordinator import _parse_forecast_datetime
 from .const import (
     CONF_IGNORE_TODAY_AFTER,
     CONF_LOOKAHEAD_DAYS,
@@ -74,7 +75,7 @@ class SunnyDayOptionsFlow(OptionsFlow):
 
     def __init__(self, config_entry: ConfigEntry) -> None:
         """Initialize options flow."""
-        self.config_entry = config_entry
+        self._entry = config_entry
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -83,7 +84,7 @@ class SunnyDayOptionsFlow(OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
 
-        current = _merged_options(self.config_entry)
+        current = _merged_options(self._entry)
         return self.async_show_form(
             step_id="init",
             data_schema=_options_schema(current),
@@ -238,8 +239,11 @@ async def _async_validate_forecast(hass: HomeAssistant, weather_entity: str) -> 
     if not isinstance(response, dict):
         raise NoForecastError
 
-    forecast = response.get(weather_entity, {}).get("forecast")
-    if not forecast:
+    raw = response.get(weather_entity)
+    forecast = raw.get("forecast") if isinstance(raw, dict) else None
+    if not isinstance(forecast, list) or not any(
+        isinstance(day, dict) and _parse_forecast_datetime(day.get("datetime")) for day in forecast
+    ):
         raise NoForecastError
 
 

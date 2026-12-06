@@ -21,7 +21,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Sonnigster Tag sensors."""
-    coordinator: SunnyDayCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: SunnyDayCoordinator = entry.runtime_data
 
     async_add_entities(
         [

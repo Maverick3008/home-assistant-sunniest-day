@@ -1,6 +1,8 @@
 """Coordinator and forecast scoring for Sonnigster Tag."""
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
@@ -97,12 +99,14 @@ class SunnyDayCoordinator(DataUpdateCoordinator[SunnyDayData]):
             raise UpdateFailed(f"weather.get_forecasts failed: {err}") from err
 
         raw = response.get(self.weather_entity, {}) if isinstance(response, dict) else {}
-        forecast = raw.get("forecast", [])
-        if forecast is None:
-            forecast = []
+        forecast = raw.get("forecast") if isinstance(raw, dict) else None
+        if not isinstance(forecast, list):
+            raise UpdateFailed("Invalid daily weather response")
 
         # Ensure all entries are normal dicts; some services may return mapping-like objects.
         forecast_list = [dict(item) for item in forecast if isinstance(item, dict)]
+        if not any(_parse_forecast_datetime(item.get("datetime")) for item in forecast_list):
+            raise UpdateFailed("Daily forecast missing")
         best_day = calculate_best_day(forecast_list, self.options)
 
         return SunnyDayData(
@@ -132,14 +136,19 @@ def calculate_best_day(
 
     best: BestDay | None = None
 
-    for day in forecast[:lookahead_days]:
+    remaining = lookahead_days
+    for day in forecast:
         dt_value = day.get("datetime")
         if not dt_value:
             continue
 
         local_dt = _parse_forecast_datetime(dt_value)
-        if local_dt is None:
+        if local_dt is None or local_dt.date() < today:
             continue
+
+        if remaining <= 0:
+            break
+        remaining -= 1
 
         # Same behavior as your template: after the configured hour, ignore today.
         if current_hour >= ignore_today_after and local_dt.date() == today:
@@ -196,7 +205,9 @@ def _float_from_forecast(
         if value in (None, "", "unknown", "unavailable"):
             continue
         try:
-            return float(value)
+            number = float(value)
+            if math.isfinite(number):
+                return number
         except (TypeError, ValueError):
             continue
     return default
