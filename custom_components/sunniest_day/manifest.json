@@ -6,5 +6,5 @@
   "documentation": "https://github.com/Maverick3008/home-assistant-sunniest-day",
   "issue_tracker": "https://github.com/Maverick3008/home-assistant-sunniest-day/issues",
   "iot_class": "cloud_polling",
-  "version": "0.0.2"
+  "version": "0.0.3"
 }
